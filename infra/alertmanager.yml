@@ -1,0 +1,146 @@
+# =============================================================================
+# NextOps — Alertmanager
+# =============================================================================
+# اهداف طراحی:
+#   ۱. Alertmanager با group_by یک گروه‌بندی «سرویس/namespace» انجام دهد
+#   ۲. group_wait + group_interval هجوم alertها را بسته‌بندی کند، ولی نه بیش از حد
+#   ۳. repeat_interval تکرار alertهای حل‌نشده را کنترل کند
+#   ۴. inhibit_rules alertهای زنجیره‌ای را مهار کند (شدیداً توصیه می‌شود)
+#   ۵. webhook به NextOps روی /webhook/alertmanager اشاره کند
+# =============================================================================
+
+global:
+  # بعد از resolve شدن یک alert، تا این زمان اگر برنگشت، resolved تلقی می‌شود
+  resolve_timeout: 5m
+
+# -----------------------------------------------------------------------------
+# درخت routing
+# -----------------------------------------------------------------------------
+route:
+  # گیرنده پیش‌فرض (اجباری)
+  receiver: nextops-webhook
+
+  # ── برچسب‌های گروه‌بندی ───────────────────────────────────────────────────
+  # group_by تعیین می‌کند «کدام alertها در یک درخواست webhook جمع شوند».
+  #
+  # طراحی حیاتی:
+  #   - instance / pod / هر برچسب cardinality بالا را نگذار
+  #     وگرنه هر alert به یک group جدا تبدیل می‌شود و group_wait بی‌فایده می‌شود
+  #   - از service + namespace + alertname به عنوان ابعاد استفاده کن
+  #     تا alertهای هم‌سرویس و هم‌namespace با هم merge شوند
+  #   - BurstDetector در NextOps دوباره بر اساس پنجره‌ی زمانی خوشه‌بندی می‌کند
+  #     پس اینجا لازم نیست group_by خیلی درشت باشد
+  group_by: ['alertname', 'domain', 'env', 'namespace', 'service']
+
+  # ── سه تایمر اصلی ───────────────────────────────────────────────────────
+  # group_wait: بعد از ساخت یک group جدید، چند صبر کن تا اولین webhook برود
+  #   - خیلی کوتاه → alertهای هجومی به چند webhook جدا پخش می‌شوند
+  #   - خیلی بلند → هشدار دیر می‌رسد
+  #   - 30s نقطه‌ی شیرین production است: کافی برای جمع‌آوری یک موج،
+  #     نه آن‌قدر کند که کاربر معطل بماند
+  group_wait: 30s
+
+  # group_interval: برای groupی که قبلاً اطلاع داده شده،
+  #   اگر alert جدید اضافه شود، چند صبر کند تا webhook به‌روز بفرستد
+  #   - 5m رایج است: جلوی webhookهای پراکنده‌ی هم‌گروه را می‌گیرد
+  group_interval: 5m
+
+  # repeat_interval: یک alert حل‌نشده هر چند وقت یک‌بار دوباره push شود
+  #   - 4h پیش‌فرض است؛ اگر می‌خواهی ساکت‌تر باشد، 12h یا 24h
+  #   - Dedup در NextOps با fingerprint در 5 دقیقه اول dedup می‌کند
+  #     پس حتی repeat_interval کوتاه هم investigation تکراری نمی‌سازد
+  repeat_interval: 4h
+
+  # زیرمسیرها (اختیاری، برای کنترل دقیق‌تر بر اساس severity)
+  routes:
+    # Critical: سریع‌تر، پرتکرارتر
+    - matchers:
+        - severity = "critical"
+      receiver: nextops-webhook
+      group_wait: 10s
+      group_interval: 3m
+      repeat_interval: 2h
+      continue: false
+
+    # Warning: ریتم عادی
+    - matchers:
+        - severity = "warning"
+      receiver: nextops-webhook
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 8h
+      continue: false
+
+    # Info: فقط آرشیو، اطلاع‌رسانی فوری نه
+    - matchers:
+        - severity = "info"
+      receiver: nextops-webhook
+      group_wait: 1m
+      group_interval: 15m
+      repeat_interval: 24h
+      continue: false
+
+# -----------------------------------------------------------------------------
+# گیرنده‌ها
+# -----------------------------------------------------------------------------
+receivers:
+  - name: nextops-webhook
+    webhook_configs:
+      # به endpoint alertmanager در NextOps اشاره می‌کند
+      - url: 'http://nextops:8082/webhook/alertmanager'
+
+        # send_resolved: true → alertهای resolved هم webhook را صدا می‌زنند
+        # NextOps با دریافت resolved، fingerprint را Forget می‌کند
+        # تا firing بعدی بتواند investigation جدید شروع کند
+        send_resolved: true
+
+        # max_alerts: 0 → محدودیتی روی تعداد alert در یک webhook نباشد
+        # 0 به این دلیل که grouping/burst در NextOps خودش تعداد را مدیریت می‌کند
+        max_alerts: 0
+
+        # تایم‌اوت HTTP
+        http_config:
+          follow_redirects: true
+
+# -----------------------------------------------------------------------------
+# قواعد inhibit (شدیداً توصیه می‌شود)
+# -----------------------------------------------------------------------------
+# کارکرد: وقتی یک alert «بالادستی/ریشه» firing است،
+# alertهای «پایین‌دستی/زنجیره‌ای» را که ناشی از آن هستند خودکار مهار می‌کند
+# نتیجه: NextOps alertهای کم‌نویزتری می‌گیرد → Burst detection دقیق‌تر
+#
+# نمونه‌ها:
+#   - NodeDown → مهار همه‌ی alertهای Pod روی همان node
+#   - NetworkPartition → مهار HighErrorRate وابسته به شبکه
+#   - ClusterUnreachable → مهار همه‌ی alertهای داخل cluster
+# -----------------------------------------------------------------------------
+inhibit_rules:
+  # NodeDown → مهار alertهای Pod سطح آن node
+  - source_matchers:
+      - alertname = "NodeDown"
+    target_matchers:
+      - alertname =~ "Pod.*|High.*|.*Error.*"
+    # فقط اگر instance یکسان باشد
+
+    equal: ['instance']
+
+  # NetworkPartition → مهار alertهای سرویس‌های وابسته به شبکه
+  - source_matchers:
+      - alertname = "NetworkPartition"
+    target_matchers:
+      - alertname =~ "HighErrorRate|HighLatency|ConnectionRefused"
+    equal: ['domain', 'env']
+
+  # ClusterUnreachable → مهار همه‌ی alertهای داخل cluster
+  - source_matchers:
+      - alertname = "ClusterUnreachable"
+    target_matchers:
+      - alertname =~ ".+"
+    equal: ['cluster']
+
+  # Critical مهار Warning همان سرویس (جلوی تکرار مشکل مشابه)
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
+    equal: ['alertname', 'service', 'namespace']

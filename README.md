@@ -65,8 +65,8 @@ flowchart TB
 
         subgraph agent["internal/agent"]
             Leader[Leader Orchestrator]
-            Worker1[sadad-iam-investigator]
-            Worker2[sadad-ai-investigator]
+            Worker1[project-iam-investigator]
+            Worker2[project-ai-investigator]
         end
 
         subgraph storage["Storage"]
@@ -80,7 +80,7 @@ flowchart TB
         Docker[docker-mcp]
         K8s[k8s-mcp]
         ELK[elk-mcp]
-        IAM[sadad-iam]
+        IAM[project-iam]
     end
 
     LLM[🧠 LLM<br/>gapgpt-qwen]

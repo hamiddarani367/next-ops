@@ -1,0 +1,194 @@
+# =============================================================================
+# NextOps — .gitignore
+# =============================================================================
+
+# ── Go ──────────────────────────────────────────────────────────────────────
+# Compiled binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+nextops
+nextops-*
+/bin/
+/dist/
+
+# Test files
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Go workspace
+go.work
+go.work.sum
+
+# Go vendoring (uncomment if you commit vendor/)
+# vendor/
+
+# ── Next.js / Node (ui/) ────────────────────────────────────────────────────
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js build output
+.next/
+out/
+build/
+dist/
+
+# Next.js env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+
+# Next.js cache
+.vercel/
+.turbo/
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# ── Environment variables ───────────────────────────────────────────────────
+# Never commit real secrets
+.env
+.env.*
+!.env.example
+*.env
+
+# Local env overrides
+local.env
+dev.env
+prod.env
+
+# ── IDE / Editors ───────────────────────────────────────────────────────────
+# VS Code
+.vscode/
+!.vscode/settings.json.example
+!.vscode/launch.json.example
+
+# GoLand / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Zed
+.zed/
+
+# ── OS ──────────────────────────────────────────────────────────────────────
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+
+# ── Logs ────────────────────────────────────────────────────────────────────
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Test / debug artifacts ──────────────────────────────────────────────────
+# Local HTTP test files (REST Client, Bruno, etc.)
+*.http
+*.rest
+!examples/*.http
+
+# Bruno collections
+*.bru
+!examples/*.bru
+
+# Local test payloads
+test-payloads/
+test-*.json
+!examples/test-*.json
+
+# ── Database ────────────────────────────────────────────────────────────────
+# Local Postgres/Redis dumps
+*.sql
+*.dump
+*.bak
+!internal/store/schema.sql
+!examples/*.sql
+
+# Local data directories (if running DB in repo)
+pgdata/
+redisdata/
+data/
+
+# ── Build artifacts ─────────────────────────────────────────────────────────
+*.o
+*.a
+*.lib
+*.pdb
+*.gcda
+*.gcno
+
+# ── Temporary files ─────────────────────────────────────────────────────────
+tmp/
+temp/
+.tmp/
+*.tmp
+
+# ── Docker ──────────────────────────────────────────────────────────────────
+# Local compose overrides (don't commit secrets)
+docker-compose.override.yml
+docker-compose.*.local.yml
+
+# ── Misc ────────────────────────────────────────────────────────────────────
+.DS_Store
+*.bak
+*.orig
+*.rej
+*.patch
+*.diff
+
+# ── Project-specific ────────────────────────────────────────────────────────
+# Local MCP config overrides
+mcp.local.json
+
+# Local alertmanager test data
+alert.json
+alerts.json
+webhook-test.json
+
+# Scratch / notes
+NOTES.md
+TODO.local.md
+scratch/
